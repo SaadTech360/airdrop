@@ -1,0 +1,47 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_28-479f3dccff1c4d07aa052aed114ce3000ac67062",
+  "solcVersion": "0.8.28",
+  "solcLongVersion": "0.8.28+commit.7893614a",
+  "userSourceNameMap": {
+    "contracts/airdrop.sol": "project/contracts/airdrop.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "cancun",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode",
+            "evm.deployedBytecode",
+            "evm.methodIdentifiers",
+            "metadata"
+          ]
+        }
+      },
+      "remappings": [
+        "project/:solmate/=npm/solmate@6.8.0/"
+      ]
+    },
+    "sources": {
+      "npm/solmate@6.8.0/src/utils/MerkleProofLib.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity >=0.8.0;\n\n/// @notice Gas optimized merkle proof verification library.\n/// @author Solmate (https://github.com/transmissions11/solmate/blob/main/src/utils/MerkleProofLib.sol)\n/// @author Modified from Solady (https://github.com/Vectorized/solady/blob/main/src/utils/MerkleProofLib.sol)\nlibrary MerkleProofLib {\n    function verify(\n        bytes32[] calldata proof,\n        bytes32 root,\n        bytes32 leaf\n    ) internal pure returns (bool isValid) {\n        /// @solidity memory-safe-assembly\n        assembly {\n            if proof.length {\n                // Left shifting by 5 is like multiplying by 32.\n                let end := add(proof.offset, shl(5, proof.length))\n\n                // Initialize offset to the offset of the proof in calldata.\n                let offset := proof.offset\n\n                // Iterate over proof elements to compute root hash.\n                // prettier-ignore\n                for {} 1 {} {\n                    // Slot where the leaf should be put in scratch space. If\n                    // leaf > calldataload(offset): slot 32, otherwise: slot 0.\n                    let leafSlot := shl(5, gt(leaf, calldataload(offset)))\n\n                    // Store elements to hash contiguously in scratch space.\n                    // The xor puts calldataload(offset) in whichever slot leaf\n                    // is not occupying, so 0 if leafSlot is 32, and 32 otherwise.\n                    mstore(leafSlot, leaf)\n                    mstore(xor(leafSlot, 32), calldataload(offset))\n\n                    // Reuse leaf to store the hash to reduce stack operations.\n                    leaf := keccak256(0, 64) // Hash both slots of scratch space.\n\n                    offset := add(offset, 32) // Shift 1 word per cycle.\n\n                    // prettier-ignore\n                    if iszero(lt(offset, end)) { break }\n                }\n            }\n\n            isValid := eq(leaf, root) // The proof is valid if the roots match.\n        }\n    }\n}\n"
+      },
+      "project/contracts/airdrop.sol": {
+        "content": "// SPDX-License-Identifier: SEE LICENSE IN LICENSE\npragma solidity ^0.8.28;\n\nimport { IERC20 } from \"./interfaces/IERC20.sol\";\nimport {MerkleProofLib} from \"solmate/src/utils/MerkleProofLib.sol\";\n\n\ncontract Airdrop {\n    address public owner;\n    address public token;\n\n    bytes32 public merkleRoot;\n    mapping(address => bool) public hasClaimed;\n\n    constructor(bytes32 _merkleRoot, address _token) {\n        merkleRoot = _merkleRoot;\n        token = _token;\n    }\n\n    function isEligible(\n        address account,\n        uint256 amount,\n        bytes32[] calldata proof\n    ) public view returns (bool) {\n        bytes32 leaf = keccak256(abi.encodePacked(account, amount));\n        return MerkleProofLib.verify(proof, merkleRoot, leaf);\n    }\n\n  function claim(\n        uint256 amount,\n        address _address,\n        bytes32[] calldata proof\n    ) external {\n        require(!hasClaimed[_address], \"Airdrop Already claimed\");\n\n        bytes32 leaf = keccak256(abi.encodePacked(_address, amount));\n        require(MerkleProofLib.verify(proof, merkleRoot, leaf), \"Invalid proof\");\n\n        hasClaimed[msg.sender] = true;\n        IERC20(token).transfer(msg.sender, amount);\n    }\n\n}"
+      },
+      "project/contracts/interfaces/IERC20.sol": {
+        "content": "// SPDX-License-Identifier: UNLICENSED\npragma solidity ^0.8.28;\n\ninterface IERC20 {\n    function balanceOf(address tokenHolder) external view returns(uint256);\n    function transfer(address recipient, uint256 amount) external;\n    function transferFrom(address owner, address spender, uint256 amount) external;\n    function allowance(address owner, address spender) external view returns(uint256);\n    function approve(address spender, uint256 amount) external;\n    function name() external view returns(string memory);\n    function symbol() external view returns(string memory);\n    function mint(address reciever, uint256 amount) external;\n}"
+      }
+    }
+  }
+}
